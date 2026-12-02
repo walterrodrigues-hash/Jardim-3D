@@ -1451,7 +1451,7 @@ function vOrcamento(){
       ${It(i,"desc","Descrição da peça","",'placeholder="Ex.: Mini Maria pintada"',"w2")}
       ${It(i,"qtd","Quantidade","number")}
       ${It(i,"g","Filamento usado (g)","number",'inputmode="decimal"')}
-      ${It(i,"h","Tempo de impressão (h)","",'inputmode="decimal" placeholder="6.9 ou 6h54m"')}
+      ${It(i,"h","Tempo de impressão (h)","",'inputmode="decimal" placeholder="Ex.: 6.9"')}
       ${SEL("Filamento (traz o R$/kg)","fid",fils,it.fid,"w2",`data-i="${i}" data-f="fid" data-search`)}
       ${It(i,"rkg","Filamento (R$/kg)","number")}
       ${SEL("Impressora","imp",imps,it.imp,"",`data-i="${i}" data-f="imp"`)}
@@ -1583,12 +1583,15 @@ AFTER.orcamento=()=>{
 document.addEventListener("input",e=>{
   if(cur()!=="orcamento"||!ORC)return;const t=e.target;
   if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcRefresh()}
-  else if(t.dataset.f!=null&&t.dataset.i!=null&&t.type!=="checkbox"&&t.tagName!=="SELECT"){ORC.itens[+t.dataset.i][t.dataset.f]=t.value;orcRefresh()}
+  else if(t.dataset.f!=null&&t.dataset.i!=null&&t.type!=="checkbox"&&t.tagName!=="SELECT"){
+    if(t.dataset.f==="h"&&t.value.indexOf(",")>=0){const p=t.selectionStart;t.value=t.value.replace(/,/g,".");try{t.setSelectionRange(p,p)}catch(_){}}
+    ORC.itens[+t.dataset.i][t.dataset.f]=t.value;orcRefresh()}
 });
 document.addEventListener("change",e=>{
   if(cur()!=="orcamento"||!ORC)return;const t=e.target;
   if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcRefresh();return}
   if(t.dataset.f==null||t.dataset.i==null)return;const it=ORC.itens[+t.dataset.i],f=t.dataset.f;
+  if(f==="h"&&t.tagName==="INPUT"){const hh=parseHoras(t.value);it.h=t.value.trim()?String(Math.round(hh*100)/100):"";t.value=it.h;orcRefresh();return}
   if(t.type==="checkbox"){it[f]=t.checked;renderAll();return}
   if(t.tagName==="SELECT"){it[f]=t.value;
     if(f==="fid"){const fl=D.filamentos.find(x=>x.id===t.value);if(fl){it.rkg=String(Math.round((fl.custoMedio||0)*1000*100)/100);renderAll();return}}
