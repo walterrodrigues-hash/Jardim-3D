@@ -443,6 +443,12 @@ async function api(path,opt){
   if(!r.ok){const x=await r.text();throw new Error("Supabase "+r.status+": "+x)}
   return r.status===204?null:r.json().catch(()=>null);
 }
+/* Freio de tentativas: apos 3 erros seguidos o botao espera 5 s, 10 s, 20 s... ate 5 min. */
+const LF="jardim3d_lf";
+function lfGet(){try{return JSON.parse(localStorage.getItem(LF)||"{}")}catch(_){return {}}}
+function lfSet(o){try{localStorage.setItem(LF,JSON.stringify(o))}catch(_){}}
+function lfFalha(){const o=lfGet(),n=(o.n||0)+1,esp=n>=3?Math.min(300,5*Math.pow(2,n-3)):0;lfSet({n,ate:Date.now()+esp*1000})}
+function lfEspera(){const o=lfGet();return Math.max(0,Math.ceil(((o.ate||0)-Date.now())/1000))}
 function loginUI(){
   return new Promise(res=>{
     const d=document.createElement("div");
@@ -454,8 +460,13 @@ function loginUI(){
       <div class="err" style="color:#ff6b7f;font-size:13px;min-height:16px"></div>
       <button style="padding:10px;border:0;border-radius:8px;background:linear-gradient(135deg,#3b8ef0,#6d4cff);color:#fff;font-size:15px;font-weight:600;cursor:pointer">Entrar</button></form>`;
     document.body.appendChild(d);
-    d.querySelector("form").onsubmit=async ev=>{ev.preventDefault();const f=ev.target,er=d.querySelector(".err");er.textContent="";
-      try{await auth("password",{email:f.querySelector("[name=e]").value.trim(),password:f.querySelector("[name=p]").value});d.remove();res()}catch(e){er.textContent=e.message==="Invalid login credentials"?"E-mail ou senha incorretos.":e.message}};
+    d.querySelector("form").onsubmit=async ev=>{ev.preventDefault();const f=ev.target,er=d.querySelector(".err"),bt=f.querySelector("button");er.textContent="";
+      const w=lfEspera();if(w>0){er.textContent="Muitas tentativas. Aguarde "+w+" s para tentar de novo.";return}
+      bt.disabled=true;
+      try{await auth("password",{email:f.querySelector("[name=e]").value.trim(),password:f.querySelector("[name=p]").value});lfSet({});d.remove();res()}
+      catch(e){lfFalha();const w2=lfEspera(),m=String(e.message||"");
+        er.textContent=/rate limit|too many|429/i.test(m)?"Muitas tentativas. Aguarde alguns minutos e tente de novo.":(m==="Invalid login credentials"?"E-mail ou senha incorretos.":"Não foi possível entrar. Tente de novo.")+(w2?" Aguarde "+w2+" s.":"")}
+      finally{bt.disabled=false}};
   });
 }
 async function ensureLogin(){if(!session){if(document.body)await loginUI();else await new Promise(r=>addEventListener("DOMContentLoaded",()=>loginUI().then(r)))}}
