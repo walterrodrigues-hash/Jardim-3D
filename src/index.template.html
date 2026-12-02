@@ -1393,16 +1393,17 @@ initStore();renderAll();
 /* ====================================================================
    ORÇAMENTO (calculadora + PDF)
    ==================================================================== */
+function orcSalvarPadroes(){try{localStorage.setItem(ORC_LS,JSON.stringify({empresa:ORC.empresa,contato:ORC.contato,modo:ORC.modo,pc:ORC.pc,taxas:ORC.taxas,kwh:ORC.kwh,watts:ORC.watts,rkg:ORC.rkg}))}catch(_){}}
 const ORC_LS="jardim3d_orc_emp",ORC_SEQ="jardim3d_orc_seq";
 function orcEmp(){try{return JSON.parse(localStorage.getItem(ORC_LS)||"{}")}catch(_){return {}}}
 function orcItem(){
-  const c=cfg(),f=D.filamentos[0];
-  return {id:uid(),foto:"",showFoto:true,desc:"",qtd:1,g:"",h:"",fid:f?f.id:"",rkg:f?Math.round((f.custoMedio||0)*1000*100)/100:"",imp:(D.impressoras[0]||{}).id||"",min:"",ext:"",perda:c.perda,pint:false,tinta:6,mop:15,venda:"",msg:""};
+  return {id:uid(),foto:"",showFoto:true,desc:"",qtd:1,g:"",h:"",fid:"",rkg:"",imp:"",min:"",ext:"",perda:0,pint:false,tinta:6,mop:15,venda:"",msg:""};
 }
 let ORC=null;
 function orcInit(){
-  if(ORC)return;const c=cfg(),e=orcEmp();
-  ORC={cliente:"",empresa:e.empresa||"Jardim 3D",contato:e.contato||"",validade:7,prazo:7,desconto:"",frete:"",obs:"",modo:c.modo,pc:c.margem,taxas:c.taxa+c.imposto,foco:0,itens:[orcItem()]};
+  if(ORC)return;const e=orcEmp(),v=(k,d)=>e[k]!=null&&e[k]!==""?e[k]:d;
+  /* padrões da planilha: filamento R$ 119/kg, energia R$ 0,873584/kWh, impressora 450 W, lucro 100% sobre o custo */
+  ORC={cliente:"",empresa:v("empresa","Jardim 3D"),contato:v("contato",""),validade:7,prazo:7,desconto:"",frete:"",obs:"",modo:v("modo","acrescimo"),pc:v("pc",100),taxas:v("taxas",0),kwh:v("kwh",0.873584),watts:v("watts",450),rkg:v("rkg",119),foco:0,itens:[orcItem()]};
 }
 /* horas: aceita 6.9, 6,9, 6h54m, 6:54, 45min */
 function parseHoras(v){
@@ -1421,8 +1422,9 @@ function lerImpressao(txt){
   return {h,g};
 }
 function orcCusto(it){
-  const c=ctx(),imp=c.imps[it.imp]||{watts:0,custoHora:0},h=parseHoras(it.h),g=n0(it.g);
-  const fil=g*n0(it.rkg)/1000,en=h*n0(imp.watts)/1000*c.cfg.kwh,mq=h*n0(imp.custoHora),mao=n0(it.min)/60*c.cfg.horaTrab,ext=n0(it.ext);
+  const c=ctx(),imp=c.imps[it.imp]||{watts:n0(ORC.watts),custoHora:0},h=parseHoras(it.h),g=n0(it.g);
+  const rkg=String(it.rkg).trim()!==""?n0(it.rkg):n0(ORC.rkg);
+  const fil=g*rkg/1000,en=h*n0(imp.watts)/1000*n0(ORC.kwh),mq=h*n0(imp.custoHora),mao=n0(it.min)/60*c.cfg.horaTrab,ext=n0(it.ext);
   const per=(fil+en+mq)*n0(it.perda)/100,tinta=it.pint?n0(it.tinta):0,mop=it.pint?n0(it.mop):0;
   const C=fil+en+mq+mao+ext+per+tinta+mop,f=n0(ORC.taxas),sug=precoSugerido(C,f,ORC.modo,n0(ORC.pc));
   const sugR=isFinite(sug)?Math.ceil(sug-1e-9):NaN,venda=n0(it.venda)>0?n0(it.venda):sugR;
@@ -1437,7 +1439,7 @@ function orcTotais(){
 function vOrcamento(){
   orcInit();const c=cfg();
   const fils=[["","Digitar o R$/kg"],...D.filamentos.map(f=>[f.id,filName(f)])];
-  const imps=[["","Sem impressora"],...D.impressoras.map(i=>[i.id,i.nome])];
+  const imps=[["","Padrão ("+nf(n0(ORC.watts),0)+" W, sem custo de máquina)"],...D.impressoras.map(i=>[i.id,i.nome])];
   const It=(i,k,lbl,type,extra,cls)=>`<label class="${cls||""}">${lbl}<input data-i="${i}" data-f="${k}" ${type?`type="${type}" step="any" min="0"`:""} value="${esc(ORC.itens[i][k])}" ${extra||""}></label>`;
   const cards=ORC.itens.map((it,i)=>`<div class="item orc-it" data-i="${i}">
     <div class="row"><strong>Peça ${i+1}</strong><div class="sp"></div>${ORC.itens.length>1?`<button class="ghost danger" data-act="orc-del" data-i="${i}">Remover peça</button>`:""}</div>
@@ -1453,7 +1455,7 @@ function vOrcamento(){
       ${It(i,"g","Filamento usado (g)","number",'inputmode="decimal"')}
       ${It(i,"h","Tempo de impressão (h)","",'inputmode="decimal" placeholder="Ex.: 6.9"')}
       ${SEL("Filamento (traz o R$/kg)","fid",fils,it.fid,"w2",`data-i="${i}" data-f="fid" data-search`)}
-      ${It(i,"rkg","Filamento (R$/kg)","number")}
+      ${It(i,"rkg","Filamento (R$/kg)","number",`placeholder="padrão: ${nf(n0(ORC.rkg),2)}"`)}
       ${SEL("Impressora","imp",imps,it.imp,"",`data-i="${i}" data-f="imp"`)}
       ${It(i,"min","Trabalho manual (min)","number")}
       ${It(i,"ext","Embalagem e extras (R$)","number")}
@@ -1480,6 +1482,9 @@ function vOrcamento(){
       <label>Desconto (R$)<input data-o="desconto" type="number" step="any" min="0" value="${esc(ORC.desconto)}"></label>
       <label>Frete (R$)<input data-o="frete" type="number" step="any" min="0" value="${esc(ORC.frete)}"></label>
       <label class="wall">Observações no PDF<textarea data-o="obs" placeholder="Ex.: 50% de sinal para iniciar a produção. Pagamento via Pix.">${esc(ORC.obs)}</textarea></label>
+      <label>Tarifa de energia (R$/kWh)<input data-o="kwh" type="number" step="any" min="0" value="${esc(ORC.kwh)}"></label>
+      <label>Potência padrão da impressora (W)<input data-o="watts" type="number" step="any" min="0" value="${esc(ORC.watts)}"></label>
+      <label>Filamento padrão (R$/kg)<input data-o="rkg" type="number" step="any" min="0" value="${esc(ORC.rkg)}"></label>
       <label class="w2">Nome da empresa no PDF<input data-o="empresa" value="${esc(ORC.empresa)}"></label>
       <label class="w2">Contato no PDF (WhatsApp / e-mail)<input data-o="contato" value="${esc(ORC.contato)}" placeholder="(92) 90000-0000"></label>
     </div></div>
@@ -1489,9 +1494,9 @@ function vOrcamento(){
 function orcRefresh(){
   if(!ORC||!$("#orctot"))return;const T=orcTotais();
   T.L.forEach((x,i)=>{const el=$("#orcout"+i);if(!el)return;const k=x.k;
-    const sem=!n0(x.it.g)||!n0(x.it.rkg);
+    const sem=!n0(x.it.g);
     el.innerHTML=`<div class="row" style="gap:16px"><span>Custo unitário: <strong>${brl(k.C)}</strong></span><span class="mut">·</span><span>Sugerido: <strong>${brl(k.sug)}</strong> (arredondado ${brl(k.sugR)})</span><span class="mut">·</span><span>Preço de venda: <strong>${brl(k.venda)}</strong></span><span class="mut">·</span><span>Lucro por peça: <strong class="${k.lucro>=0?"good":"bad"}">${brl(k.lucro)}</strong></span></div>
-    <div class="mut sm" style="margin-top:6px">Filamento ${brl(k.fil)} · energia ${brl(k.en)} · máquina ${brl(k.mq)} · mão de obra ${brl(k.mao)} · extras ${brl(k.ext)} · perdas ${brl(k.per)}${x.it.pint?` · tinta ${brl(k.tinta)} · pintura ${brl(k.mop)}`:""}</div>${sem?'<div class="warnbox" style="margin-top:8px">Informe os gramas e o R$/kg do filamento para o custo ficar completo.</div>':""}`});
+    <div class="mut sm" style="margin-top:6px">Filamento ${brl(k.fil)} · energia ${brl(k.en)} · máquina ${brl(k.mq)} · mão de obra ${brl(k.mao)} · extras ${brl(k.ext)} · perdas ${brl(k.per)}${x.it.pint?` · tinta ${brl(k.tinta)} · pintura ${brl(k.mop)}`:""}</div>${sem?'<div class="warnbox" style="margin-top:8px">Informe os gramas do filamento para o custo ficar completo.</div>':""}`});
   $("#orctot").innerHTML=`<div class="row" style="gap:18px"><span>Subtotal <strong>${brl(T.sub)}</strong></span><span>Desconto <strong>${brl(T.desc)}</strong></span><span>Frete <strong>${brl(T.frete)}</strong></span><span>Total do orçamento <strong style="font-size:18px">${brl(T.total)}</strong></span><span class="mut">·</span><span>Custo <strong>${brl(T.custo)}</strong></span><span>Lucro líquido <strong class="${T.lucro>=0?"good":"bad"}">${brl(T.lucro)}</strong></span></div>`;
 }
 /* ---- imagem + leitura (OCR) ---- */
@@ -1560,7 +1565,7 @@ function orcPdf(interno){
   const T=orcTotais();
   if(!T.L.some(x=>(x.it.desc||"").trim()||x.k.venda>0))throw new Error("Informe ao menos uma peça com descrição e preço.");
   if(!interno&&T.L.some(x=>!isFinite(x.k.venda)||x.k.venda<=0))throw new Error("Há peça sem preço. Informe os gramas e o R$/kg, ou digite o preço de venda.");
-  try{localStorage.setItem(ORC_LS,JSON.stringify({empresa:ORC.empresa,contato:ORC.contato}))}catch(_){}
+  orcSalvarPadroes();
   imprimirHTML(orcHTML(interno,orcNumero()));
 }
 /* ---- ligações ---- */
@@ -1582,14 +1587,14 @@ AFTER.orcamento=()=>{
 };
 document.addEventListener("input",e=>{
   if(cur()!=="orcamento"||!ORC)return;const t=e.target;
-  if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcRefresh()}
+  if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcSalvarPadroes();orcRefresh()}
   else if(t.dataset.f!=null&&t.dataset.i!=null&&t.type!=="checkbox"&&t.tagName!=="SELECT"){
     if(t.dataset.f==="h"&&t.value.indexOf(",")>=0){const p=t.selectionStart;t.value=t.value.replace(/,/g,".");try{t.setSelectionRange(p,p)}catch(_){}}
     ORC.itens[+t.dataset.i][t.dataset.f]=t.value;orcRefresh()}
 });
 document.addEventListener("change",e=>{
   if(cur()!=="orcamento"||!ORC)return;const t=e.target;
-  if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcRefresh();return}
+  if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcSalvarPadroes();orcRefresh();return}
   if(t.dataset.f==null||t.dataset.i==null)return;const it=ORC.itens[+t.dataset.i],f=t.dataset.f;
   if(f==="h"&&t.tagName==="INPUT"){const hh=parseHoras(t.value);it.h=t.value.trim()?String(Math.round(hh*100)/100):"";t.value=it.h;orcRefresh();return}
   if(t.type==="checkbox"){it[f]=t.checked;renderAll();return}
