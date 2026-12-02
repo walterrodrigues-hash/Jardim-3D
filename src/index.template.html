@@ -1417,7 +1417,11 @@ function parseHoras(v){
 function lerImpressao(txt){
   const t=String(txt||"").replace(/,/g,".").replace(/\s+/g," ");let h=null,g=null,m;
   m=t.match(/(\d+)\s*h\s*(\d{1,2})\s*m(?:in)?\b/i);
-  if(m)h=+m[1]+ +m[2]/60;else{m=t.match(/(\d+(?:\.\d+)?)\s*h\b/i);if(m)h=+m[1]}
+  if(m)h=+m[1]+ +m[2]/60;
+  else{m=t.match(/(\d+(?:\.\d+)?)\s*h\b/i);
+    if(m){h=+m[1];
+      /* o MakerWorld sempre mostra uma casa decimal (6.2 h); o OCR as vezes perde o ponto e le 62 */
+      if(m[1].indexOf(".")<0&&h>=25&&h<1000)h=h/10}}
   m=t.match(/(\d+(?:\.\d+)?)\s*g\b/i);if(m)g=+m[1];
   return {h,g};
 }
@@ -1505,13 +1509,16 @@ function carregarOCR(){
     const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
     s.onload=()=>res(window.Tesseract);s.onerror=()=>rej(new Error("sem conexão para ler a imagem"));document.head.appendChild(s)});
 }
+/* amplia a imagem (texto pequeno e lido bem melhor em tamanho maior) */
+function escalar(dataUrl,alvo){return new Promise(res=>{const im=new Image();im.onload=()=>{const k=Math.max(1,Math.min(3,alvo/Math.max(im.width,im.height))),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  const x=c.getContext("2d");x.imageSmoothingQuality="high";x.fillStyle="#fff";x.drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/png"))};im.onerror=()=>res(dataUrl);im.src=dataUrl})}
 function invertida(dataUrl){return new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=im.width;c.height=im.height;const x=c.getContext("2d");x.drawImage(im,0,0);
   const d=x.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){const g=255-(p[i]*.3+p[i+1]*.59+p[i+2]*.11);p[i]=p[i+1]=p[i+2]=g}x.putImageData(d,0,0);res(c.toDataURL("image/png"))};im.onerror=()=>res(dataUrl);im.src=dataUrl})}
 async function orcImagem(i,file){
   const it=ORC.itens[i];if(!it||!file||!/^image\//.test(file.type))return;
   const setMsg=t=>{it.msg=t;const el=$("#ocrmsg"+i);if(el)el.textContent=t};
   try{
-    const big=await toThumb(file,1600,.92);it.foto=await toThumb(file,720,.8);it.msg="Lendo a imagem...";renderAll();
+    const big=await escalar(await toThumb(file,2400,.95),2400);it.foto=await toThumb(file,720,.8);it.msg="Lendo a imagem...";renderAll();
     const T=await carregarOCR();let r=lerImpressao((await T.recognize(big,"eng")).data.text);
     if(r.h==null||r.g==null){const r2=lerImpressao((await T.recognize(await invertida(big),"eng")).data.text);r={h:r.h!=null?r.h:r2.h,g:r.g!=null?r.g:r2.g}}
     if(r.h!=null)it.h=String(Math.round(r.h*100)/100);if(r.g!=null)it.g=String(r.g);
