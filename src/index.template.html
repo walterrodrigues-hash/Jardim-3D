@@ -267,6 +267,7 @@ button.anexo{padding:0 11px 0 9px}
 .lucrotd .lucv{display:inline-block;vertical-align:middle}
 .pgbadge{display:inline-flex;align-items:center;justify-content:center;height:24px;min-width:34px;margin:0;padding:0 9px;border-radius:999px;vertical-align:middle;font:800 11px/1 var(--font,inherit);letter-spacing:.08em;color:var(--good);background:linear-gradient(150deg,color-mix(in srgb,var(--good) 28%,transparent),var(--w03));border:1px solid color-mix(in srgb,var(--good) 60%,transparent)}
 /* ---------- Orçamento ---------- */
+#view.dropping{outline:2px dashed var(--c-blue);outline-offset:-6px;border-radius:18px}
 .chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)}
 .chk input{width:auto;margin:0}
 .orc-img{display:grid;gap:8px;margin:8px 0 12px}
@@ -1441,10 +1442,10 @@ function vOrcamento(){
   const cards=ORC.itens.map((it,i)=>`<div class="item orc-it" data-i="${i}">
     <div class="row"><strong>Peça ${i+1}</strong><div class="sp"></div>${ORC.itens.length>1?`<button class="ghost danger" data-act="orc-del" data-i="${i}">Remover peça</button>`:""}</div>
     <div class="orc-img">
-      <div class="pastebox" data-act="orc-pick" data-i="${i}" tabindex="0">📋 Cole o print aqui (Ctrl+V), arraste a imagem ou clique para escolher<br><span class="sm">A imagem do MakerWorld / Bambu Studio com o tempo e os gramas. Eu leio os números para você.</span></div>
+      <div class="pastebox" data-act="orc-pick" data-i="${i}" tabindex="0">📋 Cole o print do MakerWorld (Ctrl+V) em qualquer lugar desta tela<br><span class="sm">Tempo, gramas e preço são preenchidos sozinhos. Cada print novo vira uma peça. Também pode arrastar vários arquivos de uma vez.</span></div>
       ${it.foto?`<div class="orc-prev"><img src="${it.foto}" alt="Imagem da peça ${i+1}"><div><label class="chk"><input type="checkbox" data-i="${i}" data-f="showFoto" ${it.showFoto?"checked":""}> Mostrar esta imagem no PDF</label><button class="ghost danger" data-act="orc-nofoto" data-i="${i}">Remover imagem</button></div></div>`:""}
       <div class="row"><button type="button" class="primary" data-act="orc-pick" data-i="${i}">🖼 Adicionar imagem</button><span class="mut sm" id="ocrmsg${i}">${esc(it.msg)}</span></div>
-      <input type="file" accept="image/*" hidden data-file="${i}">
+      <input type="file" accept="image/*" multiple hidden data-file="${i}">
     </div>
     <div class="fg">
       ${It(i,"desc","Descrição da peça","",'placeholder="Ex.: Mini Maria pintada"',"w2")}
@@ -1513,6 +1514,17 @@ async function orcImagem(i,file){
   }catch(e){setMsg("Imagem adicionada. Não consegui ler os números ("+((e&&e.message)||"erro")+"). Preencha à mão.")}
   renderAll();
 }
+/* varias imagens de uma vez: cada uma vira uma peca (usa a primeira peca vazia, senao cria outra) */
+async function orcAdicionar(files,preferido){
+  files=[...files].filter(f=>/^image\//.test(f.type));if(!files.length)return;
+  const vazio=x=>!x.foto&&!(x.desc||"").trim()&&!n0(x.g)&&!x.h;let ultimo=0;
+  for(let n=0;n<files.length;n++){
+    let i=n===0&&preferido!=null&&ORC.itens[preferido]&&!ORC.itens[preferido].foto?preferido:ORC.itens.findIndex(vazio);
+    if(i<0){ORC.itens.push(orcItem());i=ORC.itens.length-1}
+    ultimo=i;await orcImagem(i,files[n]);
+  }
+  const el=$$(".orc-it")[ultimo];if(el&&el.scrollIntoView)el.scrollIntoView({behavior:"smooth",block:"center"});
+}
 /* ---- PDF (impressão do navegador) ---- */
 function orcNumero(){let n=0;try{n=+localStorage.getItem(ORC_SEQ)||0}catch(_){}n++;try{localStorage.setItem(ORC_SEQ,String(n))}catch(_){}return "ORC-"+today().replace(/-/g,"")+"-"+String(n).padStart(3,"0")}
 function orcHTML(interno,num){
@@ -1562,9 +1574,11 @@ Object.assign(ACT,{
 });
 AFTER.orcamento=()=>{
   const v=$("#view");orcRefresh();
-  $$("[data-file]",v).forEach(f=>f.onchange=e=>{const fl=e.target.files[0];e.target.value="";orcImagem(+f.dataset.file,fl)});
-  $$(".pastebox",v).forEach(b=>{b.ondragover=e=>{e.preventDefault();b.classList.add("on")};b.ondragleave=()=>b.classList.remove("on");
-    b.ondrop=e=>{e.preventDefault();b.classList.remove("on");orcImagem(+b.dataset.i,(e.dataTransfer.files||[])[0])}});
+  $$("[data-file]",v).forEach(f=>f.onchange=e=>{const fl=[...e.target.files];e.target.value="";orcAdicionar(fl,+f.dataset.file)});
+  /* arrastar a imagem para qualquer ponto da tela */
+  v.ondragover=e=>{if(e.dataTransfer&&[...(e.dataTransfer.types||[])].includes("Files")){e.preventDefault();v.classList.add("dropping")}};
+  v.ondragleave=e=>{if(e.target===v)v.classList.toggle("dropping",false)};
+  v.ondrop=e=>{if(!(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length))return;e.preventDefault();v.classList.toggle("dropping",false);const c=e.target.closest&&e.target.closest(".orc-it");orcAdicionar(e.dataTransfer.files,c?+c.dataset.i:null)};
 };
 document.addEventListener("input",e=>{
   if(cur()!=="orcamento"||!ORC)return;const t=e.target;
@@ -1584,8 +1598,7 @@ document.addEventListener("focusin",e=>{const c=e.target.closest&&e.target.close
 document.addEventListener("paste",e=>{
   if(cur()!=="orcamento"||!ORC||!$("#ov").hidden)return;
   const fs=[...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>/^image\//.test(f.type));if(!fs.length)return;
-  e.preventDefault();let i=ORC.foco;if(!ORC.itens[i]||ORC.itens[i].foto){const j=ORC.itens.findIndex(x=>!x.foto);i=j>=0?j:ORC.foco}
-  orcImagem(Math.min(i,ORC.itens.length-1),fs[0]);
+  e.preventDefault();orcAdicionar(fs,ORC.foco);
 });
 renderAll();
 </script>
