@@ -266,6 +266,14 @@ button.anexo{padding:0 11px 0 9px}
 .pgtd .pgbadge{margin:0}
 .lucrotd .lucv{display:inline-block;vertical-align:middle}
 .pgbadge{display:inline-flex;align-items:center;justify-content:center;height:24px;min-width:34px;margin:0;padding:0 9px;border-radius:999px;vertical-align:middle;font:800 11px/1 var(--font,inherit);letter-spacing:.08em;color:var(--good);background:linear-gradient(150deg,color-mix(in srgb,var(--good) 28%,transparent),var(--w03));border:1px solid color-mix(in srgb,var(--good) 60%,transparent)}
+/* ---------- Orçamento ---------- */
+.chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)}
+.chk input{width:auto;margin:0}
+.orc-img{display:grid;gap:8px;margin:8px 0 12px}
+.orc-img .pastebox{cursor:pointer;margin:0}
+.orc-prev{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.orc-prev img{max-height:150px;max-width:100%;border-radius:12px;border:1px solid var(--w18)}
+.orc-prev>div{display:grid;gap:8px}
 /* ---------- Mobile ---------- */
 .panel:has(>svg.ch){overflow-x:auto}
 @media (max-width:760px){
@@ -346,7 +354,7 @@ button.anexo{padding:0 11px 0 9px}
   </header>
   <nav id="nav" aria-label="Seções">
     <a href="#painel">Painel</a><a href="#pedidos">Pedidos</a><a href="#clientes">Clientes</a><a href="#filamentos">Filamentos</a>
-    <a href="#precificacao">Precificação</a><a href="#financeiro">Financeiro</a><a href="#relatorios">Relatórios</a><a href="#ajustes">Ajustes</a>
+    <a href="#precificacao">Precificação</a><a href="#orcamento">Orçamento</a><a href="#financeiro">Financeiro</a><a href="#relatorios">Relatórios</a><a href="#ajustes">Ajustes</a>
   </nav>
   <div id="banner" class="stack" style="margin-bottom:16px"></div>
   <main id="view"></main>
@@ -1378,6 +1386,208 @@ document.addEventListener("change",async e=>{
   if(t.id==="restoreIn"&&t.files[0]){restore(t.files[0]);t.value=""}
 });
 initStore();renderAll();
+</script>
+
+<script id="orcamento">
+/* ====================================================================
+   ORÇAMENTO (calculadora + PDF)
+   ==================================================================== */
+const ORC_LS="jardim3d_orc_emp",ORC_SEQ="jardim3d_orc_seq";
+function orcEmp(){try{return JSON.parse(localStorage.getItem(ORC_LS)||"{}")}catch(_){return {}}}
+function orcItem(){
+  const c=cfg(),f=D.filamentos[0];
+  return {id:uid(),foto:"",showFoto:true,desc:"",qtd:1,g:"",h:"",fid:f?f.id:"",rkg:f?Math.round((f.custoMedio||0)*1000*100)/100:"",imp:(D.impressoras[0]||{}).id||"",min:"",ext:"",perda:c.perda,pint:false,tinta:6,mop:15,venda:"",msg:""};
+}
+let ORC=null;
+function orcInit(){
+  if(ORC)return;const c=cfg(),e=orcEmp();
+  ORC={cliente:"",empresa:e.empresa||"Jardim 3D",contato:e.contato||"",validade:7,prazo:7,desconto:"",frete:"",obs:"",modo:c.modo,pc:c.margem,taxas:c.taxa+c.imposto,foco:0,itens:[orcItem()]};
+}
+/* horas: aceita 6.9, 6,9, 6h54m, 6:54, 45min */
+function parseHoras(v){
+  const s=String(v==null?"":v).trim().toLowerCase().replace(",",".");if(!s)return 0;
+  let m=s.match(/^(\d+(?:\.\d+)?)\s*h(?:\s*(\d+)\s*(?:m|min)?)?$/);if(m)return +m[1]+(m[2]?+m[2]/60:0);
+  m=s.match(/^(\d+):(\d{1,2})$/);if(m)return +m[1]+ +m[2]/60;
+  m=s.match(/^(\d+(?:\.\d+)?)\s*(?:m|min)$/);if(m)return +m[1]/60;
+  return n0(s);
+}
+/* extrai tempo e gramas do texto lido da imagem (ex.: "6.9 h", "111 g", "6h 54m") */
+function lerImpressao(txt){
+  const t=String(txt||"").replace(/,/g,".").replace(/\s+/g," ");let h=null,g=null,m;
+  m=t.match(/(\d+)\s*h\s*(\d{1,2})\s*m(?:in)?\b/i);
+  if(m)h=+m[1]+ +m[2]/60;else{m=t.match(/(\d+(?:\.\d+)?)\s*h\b/i);if(m)h=+m[1]}
+  m=t.match(/(\d+(?:\.\d+)?)\s*g\b/i);if(m)g=+m[1];
+  return {h,g};
+}
+function orcCusto(it){
+  const c=ctx(),imp=c.imps[it.imp]||{watts:0,custoHora:0},h=parseHoras(it.h),g=n0(it.g);
+  const fil=g*n0(it.rkg)/1000,en=h*n0(imp.watts)/1000*c.cfg.kwh,mq=h*n0(imp.custoHora),mao=n0(it.min)/60*c.cfg.horaTrab,ext=n0(it.ext);
+  const per=(fil+en+mq)*n0(it.perda)/100,tinta=it.pint?n0(it.tinta):0,mop=it.pint?n0(it.mop):0;
+  const C=fil+en+mq+mao+ext+per+tinta+mop,f=n0(ORC.taxas),sug=precoSugerido(C,f,ORC.modo,n0(ORC.pc));
+  const sugR=isFinite(sug)?Math.ceil(sug-1e-9):NaN,venda=n0(it.venda)>0?n0(it.venda):sugR;
+  return {h,g,fil,en,mq,mao,ext,per,tinta,mop,C,f,sug,sugR,venda,lucro:lucroLiquido(venda,C,f)};
+}
+function orcTotais(){
+  const L=ORC.itens.map(it=>{const k=orcCusto(it),q=Math.max(0,n0(it.qtd));return {it,k,q,sub:k.venda*q,custo:k.C*q}});
+  const sub=L.reduce((s,x)=>s+(isFinite(x.sub)?x.sub:0),0),desc=n0(ORC.desconto),frete=n0(ORC.frete),total=sub-desc+frete;
+  const custo=L.reduce((s,x)=>s+x.custo,0),taxas=total*n0(ORC.taxas)/100;
+  return {L,sub,desc,frete,total,custo,taxas,lucro:total-custo-taxas};
+}
+function vOrcamento(){
+  orcInit();const c=cfg();
+  const fils=[["","Digitar o R$/kg"],...D.filamentos.map(f=>[f.id,filName(f)])];
+  const imps=[["","Sem impressora"],...D.impressoras.map(i=>[i.id,i.nome])];
+  const It=(i,k,lbl,type,extra,cls)=>`<label class="${cls||""}">${lbl}<input data-i="${i}" data-f="${k}" ${type?`type="${type}" step="any" min="0"`:""} value="${esc(ORC.itens[i][k])}" ${extra||""}></label>`;
+  const cards=ORC.itens.map((it,i)=>`<div class="item orc-it" data-i="${i}">
+    <div class="row"><strong>Peça ${i+1}</strong><div class="sp"></div>${ORC.itens.length>1?`<button class="ghost danger" data-act="orc-del" data-i="${i}">Remover peça</button>`:""}</div>
+    <div class="orc-img">
+      <div class="pastebox" data-act="orc-pick" data-i="${i}" tabindex="0">📋 Cole o print aqui (Ctrl+V), arraste a imagem ou clique para escolher<br><span class="sm">A imagem do MakerWorld / Bambu Studio com o tempo e os gramas. Eu leio os números para você.</span></div>
+      ${it.foto?`<div class="orc-prev"><img src="${it.foto}" alt="Imagem da peça ${i+1}"><div><label class="chk"><input type="checkbox" data-i="${i}" data-f="showFoto" ${it.showFoto?"checked":""}> Mostrar esta imagem no PDF</label><button class="ghost danger" data-act="orc-nofoto" data-i="${i}">Remover imagem</button></div></div>`:""}
+      <div class="row"><button type="button" class="primary" data-act="orc-pick" data-i="${i}">🖼 Adicionar imagem</button><span class="mut sm" id="ocrmsg${i}">${esc(it.msg)}</span></div>
+      <input type="file" accept="image/*" hidden data-file="${i}">
+    </div>
+    <div class="fg">
+      ${It(i,"desc","Descrição da peça","",'placeholder="Ex.: Mini Maria pintada"',"w2")}
+      ${It(i,"qtd","Quantidade","number")}
+      ${It(i,"g","Filamento usado (g)","number",'inputmode="decimal"')}
+      ${It(i,"h","Tempo de impressão (h)","",'inputmode="decimal" placeholder="6.9 ou 6h54m"')}
+      ${SEL("Filamento (traz o R$/kg)","fid",fils,it.fid,"w2",`data-i="${i}" data-f="fid" data-search`)}
+      ${It(i,"rkg","Filamento (R$/kg)","number")}
+      ${SEL("Impressora","imp",imps,it.imp,"",`data-i="${i}" data-f="imp"`)}
+      ${It(i,"min","Trabalho manual (min)","number")}
+      ${It(i,"ext","Embalagem e extras (R$)","number")}
+      ${It(i,"perda","Perdas (%)","number")}
+      ${It(i,"venda","Preço de venda unitário (R$)","number",'placeholder="vazio = usar o sugerido"')}
+    </div>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" data-i="${i}" data-f="pint" ${it.pint?"checked":""}> Com pintura</label>
+    ${it.pint?`<div class="fg" style="margin-top:6px">${It(i,"tinta","Tinta por peça (R$)","number")}${It(i,"mop","Mão de obra da pintura (R$)","number")}</div>`:""}
+    <div class="box orc-out" id="orcout${i}" style="margin-top:10px"></div></div>`).join("");
+  return `<div class="stack"><div class="panel"><h2 style="margin-top:0">Orçamento em PDF</h2>
+    <p class="mut sm" style="margin:-4px 0 12px">Adicione a imagem da peça, confira tempo e filamento, ajuste o preço e gere o PDF.</p>
+    <div class="fg">
+      <label class="w2">Cliente<input data-o="cliente" value="${esc(ORC.cliente)}" list="orcClientes" placeholder="Nome do cliente"></label>
+      <datalist id="orcClientes">${D.clientes.map(c=>`<option value="${esc(c.nome)}">`).join("")}</datalist>
+      <label>Validade (dias)<input data-o="validade" type="number" min="1" value="${esc(ORC.validade)}"></label>
+      <label>Prazo de entrega (dias)<input data-o="prazo" type="number" min="0" value="${esc(ORC.prazo)}"></label>
+    </div></div>
+    ${cards}
+    <div><button data-act="orc-add">+ Adicionar outra peça</button></div>
+    <div class="panel"><h3 style="margin-top:0">Preço e condições</h3><div class="fg">
+      ${SEL("Como calcular o preço sugerido","modo",[["margem","Margem sobre a venda"],["acrescimo","Acréscimo sobre o custo"]],ORC.modo,"w2",'data-o="modo"')}
+      <label>Lucro desejado (%)<input data-o="pc" type="number" step="any" min="0" value="${esc(ORC.pc)}"></label>
+      <label>Taxas + imposto (% da venda)<input data-o="taxas" type="number" step="any" min="0" value="${esc(ORC.taxas)}"></label>
+      <label>Desconto (R$)<input data-o="desconto" type="number" step="any" min="0" value="${esc(ORC.desconto)}"></label>
+      <label>Frete (R$)<input data-o="frete" type="number" step="any" min="0" value="${esc(ORC.frete)}"></label>
+      <label class="wall">Observações no PDF<textarea data-o="obs" placeholder="Ex.: 50% de sinal para iniciar a produção. Pagamento via Pix.">${esc(ORC.obs)}</textarea></label>
+      <label class="w2">Nome da empresa no PDF<input data-o="empresa" value="${esc(ORC.empresa)}"></label>
+      <label class="w2">Contato no PDF (WhatsApp / e-mail)<input data-o="contato" value="${esc(ORC.contato)}" placeholder="(92) 90000-0000"></label>
+    </div></div>
+    <div class="panel"><div id="orctot"></div>
+      <div class="row" style="margin-top:12px"><button class="primary" data-act="orc-pdf">📄 Gerar PDF para o cliente</button><button data-act="orc-pdf-int">📄 PDF interno (com custos e lucro)</button><span class="mut sm">Na janela que abrir, escolha <strong>Salvar como PDF</strong>.</span></div></div></div>`;
+}
+function orcRefresh(){
+  if(!ORC||!$("#orctot"))return;const T=orcTotais();
+  T.L.forEach((x,i)=>{const el=$("#orcout"+i);if(!el)return;const k=x.k;
+    const sem=!n0(x.it.g)||!n0(x.it.rkg);
+    el.innerHTML=`<div class="row" style="gap:16px"><span>Custo unitário: <strong>${brl(k.C)}</strong></span><span class="mut">·</span><span>Sugerido: <strong>${brl(k.sug)}</strong> (arredondado ${brl(k.sugR)})</span><span class="mut">·</span><span>Preço de venda: <strong>${brl(k.venda)}</strong></span><span class="mut">·</span><span>Lucro por peça: <strong class="${k.lucro>=0?"good":"bad"}">${brl(k.lucro)}</strong></span></div>
+    <div class="mut sm" style="margin-top:6px">Filamento ${brl(k.fil)} · energia ${brl(k.en)} · máquina ${brl(k.mq)} · mão de obra ${brl(k.mao)} · extras ${brl(k.ext)} · perdas ${brl(k.per)}${x.it.pint?` · tinta ${brl(k.tinta)} · pintura ${brl(k.mop)}`:""}</div>${sem?'<div class="warnbox" style="margin-top:8px">Informe os gramas e o R$/kg do filamento para o custo ficar completo.</div>':""}`});
+  $("#orctot").innerHTML=`<div class="row" style="gap:18px"><span>Subtotal <strong>${brl(T.sub)}</strong></span><span>Desconto <strong>${brl(T.desc)}</strong></span><span>Frete <strong>${brl(T.frete)}</strong></span><span>Total do orçamento <strong style="font-size:18px">${brl(T.total)}</strong></span><span class="mut">·</span><span>Custo <strong>${brl(T.custo)}</strong></span><span>Lucro líquido <strong class="${T.lucro>=0?"good":"bad"}">${brl(T.lucro)}</strong></span></div>`;
+}
+/* ---- imagem + leitura (OCR) ---- */
+function carregarOCR(){
+  return window.Tesseract?Promise.resolve(window.Tesseract):new Promise((res,rej)=>{
+    const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+    s.onload=()=>res(window.Tesseract);s.onerror=()=>rej(new Error("sem conexão para ler a imagem"));document.head.appendChild(s)});
+}
+function invertida(dataUrl){return new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=im.width;c.height=im.height;const x=c.getContext("2d");x.drawImage(im,0,0);
+  const d=x.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){const g=255-(p[i]*.3+p[i+1]*.59+p[i+2]*.11);p[i]=p[i+1]=p[i+2]=g}x.putImageData(d,0,0);res(c.toDataURL("image/png"))};im.onerror=()=>res(dataUrl);im.src=dataUrl})}
+async function orcImagem(i,file){
+  const it=ORC.itens[i];if(!it||!file||!/^image\//.test(file.type))return;
+  const setMsg=t=>{it.msg=t;const el=$("#ocrmsg"+i);if(el)el.textContent=t};
+  try{
+    const big=await toThumb(file,1600,.92);it.foto=await toThumb(file,720,.8);it.msg="Lendo a imagem...";renderAll();
+    const T=await carregarOCR();let r=lerImpressao((await T.recognize(big,"eng")).data.text);
+    if(r.h==null||r.g==null){const r2=lerImpressao((await T.recognize(await invertida(big),"eng")).data.text);r={h:r.h!=null?r.h:r2.h,g:r.g!=null?r.g:r2.g}}
+    if(r.h!=null)it.h=String(Math.round(r.h*100)/100);if(r.g!=null)it.g=String(r.g);
+    setMsg(r.h!=null||r.g!=null?"Li da imagem: "+(r.h!=null?nf(r.h,2)+" h":"tempo não encontrado")+" · "+(r.g!=null?nf(r.g,1)+" g":"gramas não encontrados")+". Confira os valores.":"Não consegui ler tempo e gramas. Preencha à mão.");
+  }catch(e){setMsg("Imagem adicionada. Não consegui ler os números ("+((e&&e.message)||"erro")+"). Preencha à mão.")}
+  renderAll();
+}
+/* ---- PDF (impressão do navegador) ---- */
+function orcNumero(){let n=0;try{n=+localStorage.getItem(ORC_SEQ)||0}catch(_){}n++;try{localStorage.setItem(ORC_SEQ,String(n))}catch(_){}return "ORC-"+today().replace(/-/g,"")+"-"+String(n).padStart(3,"0")}
+function orcHTML(interno,num){
+  const T=orcTotais(),emp=esc(ORC.empresa||"Jardim 3D"),val=fmtD(addDays(today(),Math.max(1,n0(ORC.validade)))),pz=n0(ORC.prazo);
+  const linhas=T.L.filter(x=>(x.it.desc||"").trim()||x.k.venda>0).map(x=>`<tr><td class="im">${x.it.foto&&x.it.showFoto?`<img src="${x.it.foto}">`:""}</td><td><strong>${esc(x.it.desc||"Peça")}</strong>${x.it.pint?'<div class="s">Com pintura</div>':""}<div class="s">${x.k.h?nf(x.k.h,2)+" h de impressão":""}${x.k.h&&x.k.g?" · ":""}${x.k.g?nf(x.k.g,1)+" g de filamento":""}</div></td><td class="r">${nf(x.q,0)}</td><td class="r">${brl(x.k.venda)}</td><td class="r">${brl(x.sub)}</td></tr>`).join("");
+  const det=interno?T.L.map(x=>{const k=x.k;return `<h3>${esc(x.it.desc||"Peça")} — custos (por unidade)</h3><table class="d"><tr><td>Filamento (${nf(k.g,1)} g)</td><td class="r">${brl(k.fil)}</td></tr><tr><td>Energia</td><td class="r">${brl(k.en)}</td></tr><tr><td>Máquina</td><td class="r">${brl(k.mq)}</td></tr><tr><td>Mão de obra</td><td class="r">${brl(k.mao)}</td></tr>${x.it.pint?`<tr><td>Tinta</td><td class="r">${brl(k.tinta)}</td></tr><tr><td>Mão de obra da pintura</td><td class="r">${brl(k.mop)}</td></tr>`:""}<tr><td>Extras e perdas</td><td class="r">${brl(k.ext+k.per)}</td></tr><tr class="t"><td>Custo total</td><td class="r">${brl(k.C)}</td></tr><tr><td>Preço sugerido (${ORC.modo==="margem"?"margem":"acréscimo"} de ${nf(n0(ORC.pc),1)}%)</td><td class="r">${brl(k.sug)}</td></tr><tr class="t"><td>Preço de venda</td><td class="r">${brl(k.venda)}</td></tr><tr class="g"><td>Lucro por peça (após taxas)</td><td class="r">${brl(k.lucro)}</td></tr></table>`}).join("")+`<p class="s"><strong>Lucro líquido do orçamento: ${brl(T.lucro)}</strong> · custo total ${brl(T.custo)} · taxas ${brl(T.taxas)}</p>`:"";
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(num)}${ORC.cliente?" - "+esc(ORC.cliente):""}</title><style>
+  @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:13px/1.45 Arial,Helvetica,sans-serif;color:#1a2040;margin:0}
+  header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #e8590c;padding-bottom:10px;margin-bottom:16px}
+  h1{margin:0;font-size:26px;color:#e8590c}h2{margin:0;font-size:18px}h3{margin:18px 0 6px;font-size:14px}
+  .m{text-align:right;color:#566090}.s{font-size:11px;color:#566090}table{width:100%;border-collapse:collapse}
+  th{background:#1a2040;color:#fff;text-align:left;padding:7px 8px;font-size:12px}td{padding:8px;border-bottom:1px solid #dde2f5;vertical-align:middle}
+  .r{text-align:right;white-space:nowrap}.im{width:96px}.im img{max-width:90px;max-height:90px;border-radius:6px;border:1px solid #dde2f5}
+  .tot{margin:14px 0 0 auto;width:55%}.tot td{border:0;padding:4px 8px}.tot .f td{font-size:17px;font-weight:700;border-top:2px solid #1a2040;color:#e8590c}
+  .box{margin-top:18px;padding:10px 12px;border:1px solid #dde2f5;border-radius:8px;background:#f6f8ff}
+  .d{width:70%}.d td{padding:4px 8px}.d .t td{font-weight:700;border-top:1px solid #1a2040}.d .g td{font-weight:700;color:#12803f}
+  footer{margin-top:26px;text-align:center;color:#566090;font-size:11px}
+  </style></head><body>
+  <header><div><h1>${emp}</h1><div class="s">${esc(ORC.contato||"")}</div></div><div class="m"><h2>Orçamento ${interno?"(interno)":""}</h2><div>Nº ${esc(num)}</div><div>Data: ${fmtD(today())}</div></div></header>
+  <p><strong>Cliente:</strong> ${esc(ORC.cliente||"—")}</p>
+  <table><thead><tr><th></th><th>Peça</th><th class="r">Qtd</th><th class="r">Valor unitário</th><th class="r">Total</th></tr></thead><tbody>${linhas||'<tr><td colspan="5">Nenhuma peça informada.</td></tr>'}</tbody></table>
+  <table class="tot"><tr><td>Subtotal</td><td class="r">${brl(T.sub)}</td></tr>${T.desc?`<tr><td>Desconto</td><td class="r">− ${brl(T.desc)}</td></tr>`:""}${T.frete?`<tr><td>Frete</td><td class="r">${brl(T.frete)}</td></tr>`:""}<tr class="f"><td>Total</td><td class="r">${brl(T.total)}</td></tr></table>
+  <div class="box"><strong>Condições:</strong> orçamento válido até ${val}${pz?` · prazo de entrega de ${nf(pz,0)} dia${pz>1?"s":""} após a confirmação`:""}.${ORC.obs?`<div style="margin-top:6px;white-space:pre-wrap">${esc(ORC.obs)}</div>`:""}</div>
+  ${det}<footer>${emp}${ORC.contato?" · "+esc(ORC.contato):""}</footer></body></html>`;
+}
+function imprimirHTML(html){
+  const f=document.createElement("iframe");f.setAttribute("aria-hidden","true");f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";document.body.appendChild(f);
+  const d=f.contentWindow.document;d.open();d.write(html);d.close();
+  const go=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){showErrPage(e)}setTimeout(()=>{if(f.parentNode)f.parentNode.removeChild(f)},120000)};
+  Promise.all([...d.images].map(im=>im.complete?1:new Promise(r=>{im.onload=im.onerror=r}))).then(()=>setTimeout(go,200));
+}
+function orcPdf(interno){
+  const T=orcTotais();
+  if(!T.L.some(x=>(x.it.desc||"").trim()||x.k.venda>0))throw new Error("Informe ao menos uma peça com descrição e preço.");
+  if(!interno&&T.L.some(x=>!isFinite(x.k.venda)||x.k.venda<=0))throw new Error("Há peça sem preço. Informe os gramas e o R$/kg, ou digite o preço de venda.");
+  try{localStorage.setItem(ORC_LS,JSON.stringify({empresa:ORC.empresa,contato:ORC.contato}))}catch(_){}
+  imprimirHTML(orcHTML(interno,orcNumero()));
+}
+/* ---- ligações ---- */
+VIEWS.orcamento=vOrcamento;
+Object.assign(ACT,{
+  "orc-add":()=>{ORC.itens.push(orcItem());ORC.foco=ORC.itens.length-1;renderAll()},
+  "orc-del":e=>{ORC.itens.splice(+e.dataset.i,1);renderAll()},
+  "orc-nofoto":e=>{const it=ORC.itens[+e.dataset.i];it.foto="";it.msg="";renderAll()},
+  "orc-pick":e=>{const i=+e.dataset.i;ORC.foco=i;const f=$('[data-file="'+i+'"]');if(f)f.click()},
+  "orc-pdf":()=>orcPdf(false),"orc-pdf-int":()=>orcPdf(true)
+});
+AFTER.orcamento=()=>{
+  const v=$("#view");orcRefresh();
+  $$("[data-file]",v).forEach(f=>f.onchange=e=>{const fl=e.target.files[0];e.target.value="";orcImagem(+f.dataset.file,fl)});
+  $$(".pastebox",v).forEach(b=>{b.ondragover=e=>{e.preventDefault();b.classList.add("on")};b.ondragleave=()=>b.classList.remove("on");
+    b.ondrop=e=>{e.preventDefault();b.classList.remove("on");orcImagem(+b.dataset.i,(e.dataTransfer.files||[])[0])}});
+};
+document.addEventListener("input",e=>{
+  if(cur()!=="orcamento"||!ORC)return;const t=e.target;
+  if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcRefresh()}
+  else if(t.dataset.f!=null&&t.dataset.i!=null&&t.type!=="checkbox"&&t.tagName!=="SELECT"){ORC.itens[+t.dataset.i][t.dataset.f]=t.value;orcRefresh()}
+});
+document.addEventListener("change",e=>{
+  if(cur()!=="orcamento"||!ORC)return;const t=e.target;
+  if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcRefresh();return}
+  if(t.dataset.f==null||t.dataset.i==null)return;const it=ORC.itens[+t.dataset.i],f=t.dataset.f;
+  if(t.type==="checkbox"){it[f]=t.checked;renderAll();return}
+  if(t.tagName==="SELECT"){it[f]=t.value;
+    if(f==="fid"){const fl=D.filamentos.find(x=>x.id===t.value);if(fl){it.rkg=String(Math.round((fl.custoMedio||0)*1000*100)/100);renderAll();return}}
+    orcRefresh()}
+});
+document.addEventListener("focusin",e=>{const c=e.target.closest&&e.target.closest(".orc-it");if(c&&ORC)ORC.foco=+c.dataset.i});
+document.addEventListener("paste",e=>{
+  if(cur()!=="orcamento"||!ORC||!$("#ov").hidden)return;
+  const fs=[...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>/^image\//.test(f.type));if(!fs.length)return;
+  e.preventDefault();let i=ORC.foco;if(!ORC.itens[i]||ORC.itens[i].foto){const j=ORC.itens.findIndex(x=>!x.foto);i=j>=0?j:ORC.foco}
+  orcImagem(Math.min(i,ORC.itens.length-1),fs[0]);
+});
+renderAll();
 </script>
 
 <script>
