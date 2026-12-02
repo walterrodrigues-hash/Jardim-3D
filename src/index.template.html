@@ -1440,7 +1440,7 @@ function vOrcamento(){
   orcInit();const c=cfg();
   const fils=[["","Digitar o R$/kg"],...D.filamentos.map(f=>[f.id,filName(f)])];
   const imps=[["","Padrão ("+nf(n0(ORC.watts),0)+" W, sem custo de máquina)"],...D.impressoras.map(i=>[i.id,i.nome])];
-  const It=(i,k,lbl,type,extra,cls)=>`<label class="${cls||""}">${lbl}<input data-i="${i}" data-f="${k}" ${type?`type="${type}" step="any" min="0"`:""} value="${esc(ORC.itens[i][k])}" ${extra||""}></label>`;
+  const It=(i,k,lbl,type,extra,cls)=>`<label class="${cls||""}">${lbl}<input data-i="${i}" data-f="${k}" ${type?'inputmode="decimal" data-num':""} value="${esc(ORC.itens[i][k])}" ${extra||""}></label>`;
   const cards=ORC.itens.map((it,i)=>`<div class="item orc-it" data-i="${i}">
     <div class="row"><strong>Peça ${i+1}</strong><div class="sp"></div>${ORC.itens.length>1?`<button class="ghost danger" data-act="orc-del" data-i="${i}">Remover peça</button>`:""}</div>
     <div class="orc-img">
@@ -1453,7 +1453,7 @@ function vOrcamento(){
       ${It(i,"desc","Descrição da peça","",'placeholder="Ex.: Mini Maria pintada"',"w2")}
       ${It(i,"qtd","Quantidade","number")}
       ${It(i,"g","Filamento usado (g)","number",'inputmode="decimal"')}
-      ${It(i,"h","Tempo de impressão (h)","",'inputmode="decimal" placeholder="Ex.: 6.9"')}
+      ${It(i,"h","Tempo de impressão (h)","",'inputmode="decimal" data-num placeholder="Ex.: 6.9"')}
       ${SEL("Filamento (traz o R$/kg)","fid",fils,it.fid,"w2",`data-i="${i}" data-f="fid" data-search`)}
       ${It(i,"rkg","Filamento (R$/kg)","number",`placeholder="padrão: ${nf(n0(ORC.rkg),2)}"`)}
       ${SEL("Impressora","imp",imps,it.imp,"",`data-i="${i}" data-f="imp"`)}
@@ -1470,21 +1470,21 @@ function vOrcamento(){
     <div class="fg">
       <label class="w2">Cliente<input data-o="cliente" value="${esc(ORC.cliente)}" list="orcClientes" placeholder="Nome do cliente"></label>
       <datalist id="orcClientes">${D.clientes.map(c=>`<option value="${esc(c.nome)}">`).join("")}</datalist>
-      <label>Validade (dias)<input data-o="validade" type="number" min="1" value="${esc(ORC.validade)}"></label>
-      <label>Prazo de entrega (dias)<input data-o="prazo" type="number" min="0" value="${esc(ORC.prazo)}"></label>
+      <label>Validade (dias)<input data-o="validade" inputmode="decimal" data-num value="${esc(ORC.validade)}"></label>
+      <label>Prazo de entrega (dias)<input data-o="prazo" inputmode="decimal" data-num value="${esc(ORC.prazo)}"></label>
     </div></div>
     ${cards}
     <div><button data-act="orc-add">+ Adicionar outra peça</button></div>
     <div class="panel"><h3 style="margin-top:0">Preço e condições</h3><div class="fg">
       ${SEL("Como calcular o preço sugerido","modo",[["margem","Margem sobre a venda"],["acrescimo","Acréscimo sobre o custo"]],ORC.modo,"w2",'data-o="modo"')}
-      <label>Lucro desejado (%)<input data-o="pc" type="number" step="any" min="0" value="${esc(ORC.pc)}"></label>
-      <label>Taxas + imposto (% da venda)<input data-o="taxas" type="number" step="any" min="0" value="${esc(ORC.taxas)}"></label>
-      <label>Desconto (R$)<input data-o="desconto" type="number" step="any" min="0" value="${esc(ORC.desconto)}"></label>
-      <label>Frete (R$)<input data-o="frete" type="number" step="any" min="0" value="${esc(ORC.frete)}"></label>
+      <label>Lucro desejado (%)<input data-o="pc" inputmode="decimal" data-num value="${esc(ORC.pc)}"></label>
+      <label>Taxas + imposto (% da venda)<input data-o="taxas" inputmode="decimal" data-num value="${esc(ORC.taxas)}"></label>
+      <label>Desconto (R$)<input data-o="desconto" inputmode="decimal" data-num value="${esc(ORC.desconto)}"></label>
+      <label>Frete (R$)<input data-o="frete" inputmode="decimal" data-num value="${esc(ORC.frete)}"></label>
       <label class="wall">Observações no PDF<textarea data-o="obs" placeholder="Ex.: 50% de sinal para iniciar a produção. Pagamento via Pix.">${esc(ORC.obs)}</textarea></label>
-      <label>Tarifa de energia (R$/kWh)<input data-o="kwh" type="number" step="any" min="0" value="${esc(ORC.kwh)}"></label>
-      <label>Potência padrão da impressora (W)<input data-o="watts" type="number" step="any" min="0" value="${esc(ORC.watts)}"></label>
-      <label>Filamento padrão (R$/kg)<input data-o="rkg" type="number" step="any" min="0" value="${esc(ORC.rkg)}"></label>
+      <label>Tarifa de energia (R$/kWh)<input data-o="kwh" inputmode="decimal" data-num value="${esc(ORC.kwh)}"></label>
+      <label>Potência padrão da impressora (W)<input data-o="watts" inputmode="decimal" data-num value="${esc(ORC.watts)}"></label>
+      <label>Filamento padrão (R$/kg)<input data-o="rkg" inputmode="decimal" data-num value="${esc(ORC.rkg)}"></label>
       <label class="w2">Nome da empresa no PDF<input data-o="empresa" value="${esc(ORC.empresa)}"></label>
       <label class="w2">Contato no PDF (WhatsApp / e-mail)<input data-o="contato" value="${esc(ORC.contato)}" placeholder="(92) 90000-0000"></label>
     </div></div>
@@ -1587,9 +1587,9 @@ AFTER.orcamento=()=>{
 };
 document.addEventListener("input",e=>{
   if(cur()!=="orcamento"||!ORC)return;const t=e.target;
+  if(t.dataset.num!=null&&t.value.indexOf(",")>=0){const q=t.selectionStart;t.value=t.value.replace(/,/g,".");try{t.setSelectionRange(q,q)}catch(_){}}
   if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcSalvarPadroes();orcRefresh()}
   else if(t.dataset.f!=null&&t.dataset.i!=null&&t.type!=="checkbox"&&t.tagName!=="SELECT"){
-    if(t.dataset.f==="h"&&t.value.indexOf(",")>=0){const p=t.selectionStart;t.value=t.value.replace(/,/g,".");try{t.setSelectionRange(p,p)}catch(_){}}
     ORC.itens[+t.dataset.i][t.dataset.f]=t.value;orcRefresh()}
 });
 document.addEventListener("change",e=>{
