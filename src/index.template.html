@@ -267,6 +267,7 @@ button.anexo{padding:0 11px 0 9px}
 .lucrotd .lucv{display:inline-block;vertical-align:middle}
 .pgbadge{display:inline-flex;align-items:center;justify-content:center;height:24px;min-width:34px;margin:0;padding:0 9px;border-radius:999px;vertical-align:middle;font:800 11px/1 var(--font,inherit);letter-spacing:.08em;color:var(--good);background:linear-gradient(150deg,color-mix(in srgb,var(--good) 28%,transparent),var(--w03));border:1px solid color-mix(in srgb,var(--good) 60%,transparent)}
 /* ---------- Orçamento ---------- */
+.orc-qtd{padding-top:8px;border-top:1px dashed var(--w18)}
 #view.dropping{outline:2px dashed var(--c-blue);outline-offset:-6px;border-radius:18px}
 .chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)}
 .chk input{width:auto;margin:0}
@@ -1502,6 +1503,7 @@ function orcRefresh(){
   T.L.forEach((x,i)=>{const el=$("#orcout"+i);if(!el)return;const k=x.k;
     const sem=!n0(x.it.g);
     el.innerHTML=`<div class="row" style="gap:16px"><span>Custo unitário: <strong>${brl(k.C)}</strong></span><span class="mut">·</span><span>Sugerido: <strong>${brl(k.sug)}</strong> (arredondado ${brl(k.sugR)})</span><span class="mut">·</span><span>Preço de venda: <strong>${brl(k.venda)}</strong></span><span class="mut">·</span><span>Lucro por peça: <strong class="${k.lucro>=0?"good":"bad"}">${brl(k.lucro)}</strong></span></div>
+    <div class="row orc-qtd" style="gap:16px;margin-top:8px"><span>Total desta peça (<strong>${nf(x.q,0)}</strong> un.): <strong style="font-size:16px">${brl(x.sub)}</strong></span><span class="mut">·</span><span>Custo total <strong>${brl(x.custo)}</strong></span><span class="mut">·</span><span>Lucro total <strong class="${k.lucro>=0?"good":"bad"}">${brl(k.lucro*x.q)}</strong></span></div>
     <div class="mut sm" style="margin-top:6px">Filamento ${brl(k.fil)} · energia ${brl(k.en)} · máquina ${brl(k.mq)} · mão de obra ${brl(k.mao)} · extras ${brl(k.ext)} · perdas ${brl(k.per)}${x.it.pint?` · tinta ${brl(k.tinta)} · pintura ${brl(k.mop)}`:""}</div>${sem?'<div class="warnbox" style="margin-top:8px">Informe os gramas do filamento para o custo ficar completo.</div>':""}`});
   $("#orctot").innerHTML=`<div class="row" style="gap:18px"><span>Subtotal <strong>${brl(T.sub)}</strong></span><span>Desconto <strong>${brl(T.desc)}</strong></span><span>Frete <strong>${brl(T.frete)}</strong></span><span>Total do orçamento <strong style="font-size:18px">${brl(T.total)}</strong></span><span class="mut">·</span><span>Custo <strong>${brl(T.custo)}</strong></span><span>Lucro líquido <strong class="${T.lucro>=0?"good":"bad"}">${brl(T.lucro)}</strong></span></div>`;
 }
