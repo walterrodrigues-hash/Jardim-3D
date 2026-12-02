@@ -1413,6 +1413,8 @@ function parseHoras(v){
   m=s.match(/^(\d+(?:\.\d+)?)\s*(?:m|min)$/);if(m)return +m[1]/60;
   return n0(s);
 }
+/* mostra horas como H:MM (6.2 h = 6:12) */
+function fmtHM(h){const m=Math.round(n0(h)*60);return m>0?Math.floor(m/60)+":"+String(m%60).padStart(2,"0"):""}
 /* extrai tempo e gramas do texto lido da imagem (ex.: "6.9 h", "111 g", "6h 54m") */
 function lerImpressao(txt){
   const t=String(txt||"").replace(/,/g,".").replace(/\s+/g," ");let h=null,g=null,m;
@@ -1457,7 +1459,7 @@ function vOrcamento(){
       ${It(i,"desc","Descrição da peça","",'placeholder="Ex.: Mini Maria pintada"',"w2")}
       ${It(i,"qtd","Quantidade","number")}
       ${It(i,"g","Filamento usado (g)","number",'inputmode="decimal"')}
-      ${It(i,"h","Tempo de impressão (h)","",'inputmode="decimal" data-num placeholder="Ex.: 6.9"')}
+      ${It(i,"h","Tempo de impressão (h:min)","",'inputmode="decimal" data-num placeholder="Ex.: 6:12"')}
       ${SEL("Filamento (traz o R$/kg)","fid",fils,it.fid,"w2",`data-i="${i}" data-f="fid" data-search`)}
       ${It(i,"rkg","Filamento (R$/kg)","number",`placeholder="padrão: ${nf(n0(ORC.rkg),2)}"`)}
       ${SEL("Impressora","imp",imps,it.imp,"",`data-i="${i}" data-f="imp"`)}
@@ -1521,8 +1523,8 @@ async function orcImagem(i,file){
     const big=await escalar(await toThumb(file,2400,.95),2400);it.foto=await toThumb(file,720,.8);it.msg="Lendo a imagem...";renderAll();
     const T=await carregarOCR();let r=lerImpressao((await T.recognize(big,"eng")).data.text);
     if(r.h==null||r.g==null){const r2=lerImpressao((await T.recognize(await invertida(big),"eng")).data.text);r={h:r.h!=null?r.h:r2.h,g:r.g!=null?r.g:r2.g}}
-    if(r.h!=null)it.h=String(Math.round(r.h*100)/100);if(r.g!=null)it.g=String(r.g);
-    setMsg(r.h!=null||r.g!=null?"Li da imagem: "+(r.h!=null?nf(r.h,2)+" h":"tempo não encontrado")+" · "+(r.g!=null?nf(r.g,1)+" g":"gramas não encontrados")+". Confira os valores.":"Não consegui ler tempo e gramas. Preencha à mão.");
+    if(r.h!=null)it.h=fmtHM(r.h);if(r.g!=null)it.g=String(r.g);
+    setMsg(r.h!=null||r.g!=null?"Li da imagem: "+(r.h!=null?fmtHM(r.h)+" h":"tempo não encontrado")+" · "+(r.g!=null?nf(r.g,1)+" g":"gramas não encontrados")+". Confira os valores.":"Não consegui ler tempo e gramas. Preencha à mão.");
   }catch(e){setMsg("Imagem adicionada. Não consegui ler os números ("+((e&&e.message)||"erro")+"). Preencha à mão.")}
   renderAll();
 }
@@ -1541,7 +1543,7 @@ async function orcAdicionar(files,preferido){
 function orcNumero(){let n=0;try{n=+localStorage.getItem(ORC_SEQ)||0}catch(_){}n++;try{localStorage.setItem(ORC_SEQ,String(n))}catch(_){}return "ORC-"+today().replace(/-/g,"")+"-"+String(n).padStart(3,"0")}
 function orcHTML(interno,num){
   const T=orcTotais(),emp=esc(ORC.empresa||"Jardim 3D"),val=fmtD(addDays(today(),Math.max(1,n0(ORC.validade)))),pz=n0(ORC.prazo);
-  const linhas=T.L.filter(x=>(x.it.desc||"").trim()||x.k.venda>0).map(x=>`<tr><td class="im">${x.it.foto&&x.it.showFoto?`<img src="${x.it.foto}">`:""}</td><td><strong>${esc(x.it.desc||"Peça")}</strong>${x.it.pint?'<div class="s">Com pintura</div>':""}<div class="s">${x.k.h?nf(x.k.h,2)+" h de impressão":""}${x.k.h&&x.k.g?" · ":""}${x.k.g?nf(x.k.g,1)+" g de filamento":""}</div></td><td class="r">${nf(x.q,0)}</td><td class="r">${brl(x.k.venda)}</td><td class="r">${brl(x.sub)}</td></tr>`).join("");
+  const linhas=T.L.filter(x=>(x.it.desc||"").trim()||x.k.venda>0).map(x=>`<tr><td class="im">${x.it.foto&&x.it.showFoto?`<img src="${x.it.foto}">`:""}</td><td><strong>${esc(x.it.desc||"Peça")}</strong>${x.it.pint?'<div class="s">Com pintura</div>':""}<div class="s">${x.k.h?fmtHM(x.k.h).replace(":"," h ")+" min de impressão":""}${x.k.h&&x.k.g?" · ":""}${x.k.g?nf(x.k.g,1)+" g de filamento":""}</div></td><td class="r">${nf(x.q,0)}</td><td class="r">${brl(x.k.venda)}</td><td class="r">${brl(x.sub)}</td></tr>`).join("");
   const det=interno?T.L.map(x=>{const k=x.k;return `<h3>${esc(x.it.desc||"Peça")} — custos (por unidade)</h3><table class="d"><tr><td>Filamento (${nf(k.g,1)} g)</td><td class="r">${brl(k.fil)}</td></tr><tr><td>Energia</td><td class="r">${brl(k.en)}</td></tr><tr><td>Máquina</td><td class="r">${brl(k.mq)}</td></tr><tr><td>Mão de obra</td><td class="r">${brl(k.mao)}</td></tr>${x.it.pint?`<tr><td>Tinta</td><td class="r">${brl(k.tinta)}</td></tr><tr><td>Mão de obra da pintura</td><td class="r">${brl(k.mop)}</td></tr>`:""}<tr><td>Extras e perdas</td><td class="r">${brl(k.ext+k.per)}</td></tr><tr class="t"><td>Custo total</td><td class="r">${brl(k.C)}</td></tr><tr><td>Preço sugerido (${ORC.modo==="margem"?"margem":"acréscimo"} de ${nf(n0(ORC.pc),1)}%)</td><td class="r">${brl(k.sug)}</td></tr><tr class="t"><td>Preço de venda</td><td class="r">${brl(k.venda)}</td></tr><tr class="g"><td>Lucro por peça (após taxas)</td><td class="r">${brl(k.lucro)}</td></tr></table>`}).join("")+`<p class="s"><strong>Lucro líquido do orçamento: ${brl(T.lucro)}</strong> · custo total ${brl(T.custo)} · taxas ${brl(T.taxas)}</p>`:"";
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(num)}${ORC.cliente?" - "+esc(ORC.cliente):""}</title><style>
   @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:13px/1.45 Arial,Helvetica,sans-serif;color:#1a2040;margin:0}
@@ -1603,7 +1605,7 @@ document.addEventListener("change",e=>{
   if(cur()!=="orcamento"||!ORC)return;const t=e.target;
   if(t.dataset.o!=null){ORC[t.dataset.o]=t.value;orcSalvarPadroes();orcRefresh();return}
   if(t.dataset.f==null||t.dataset.i==null)return;const it=ORC.itens[+t.dataset.i],f=t.dataset.f;
-  if(f==="h"&&t.tagName==="INPUT"){const hh=parseHoras(t.value);it.h=t.value.trim()?String(Math.round(hh*100)/100):"";t.value=it.h;orcRefresh();return}
+  if(f==="h"&&t.tagName==="INPUT"){const hh=parseHoras(t.value);it.h=t.value.trim()?fmtHM(hh):"";t.value=it.h;orcRefresh();return}
   if(t.type==="checkbox"){it[f]=t.checked;renderAll();return}
   if(t.tagName==="SELECT"){it[f]=t.value;
     if(f==="fid"){const fl=D.filamentos.find(x=>x.id===t.value);if(fl){it.rkg=String(Math.round((fl.custoMedio||0)*1000*100)/100);renderAll();return}}
