@@ -1546,26 +1546,27 @@ function orcHTML(interno,num){
   const linhas=T.L.filter(x=>(x.it.desc||"").trim()||x.k.venda>0).map(x=>`<tr><td class="im">${x.it.foto&&x.it.showFoto?`<img src="${x.it.foto}">`:""}</td><td><strong>${esc(x.it.desc||"Peça")}</strong>${x.it.pint?'<div class="s">Com pintura</div>':""}<div class="s">${x.k.h?fmtHM(x.k.h).replace(":"," h ")+" min de impressão":""}${x.k.h&&x.k.g?" · ":""}${x.k.g?nf(x.k.g,1)+" g de filamento":""}</div></td><td class="r">${nf(x.q,0)}</td><td class="r">${brl(x.k.venda)}</td><td class="r">${brl(x.sub)}</td></tr>`).join("");
   const det=interno?T.L.map(x=>{const k=x.k;return `<h3>${esc(x.it.desc||"Peça")} — custos (por unidade)</h3><table class="d"><tr><td>Filamento (${nf(k.g,1)} g)</td><td class="r">${brl(k.fil)}</td></tr><tr><td>Energia</td><td class="r">${brl(k.en)}</td></tr><tr><td>Máquina</td><td class="r">${brl(k.mq)}</td></tr><tr><td>Mão de obra</td><td class="r">${brl(k.mao)}</td></tr>${x.it.pint?`<tr><td>Tinta</td><td class="r">${brl(k.tinta)}</td></tr><tr><td>Mão de obra da pintura</td><td class="r">${brl(k.mop)}</td></tr>`:""}<tr><td>Extras e perdas</td><td class="r">${brl(k.ext+k.per)}</td></tr><tr class="t"><td>Custo total</td><td class="r">${brl(k.C)}</td></tr><tr><td>Preço sugerido (${ORC.modo==="margem"?"margem":"acréscimo"} de ${nf(n0(ORC.pc),1)}%)</td><td class="r">${brl(k.sug)}</td></tr><tr class="t"><td>Preço de venda</td><td class="r">${brl(k.venda)}</td></tr><tr class="g"><td>Lucro por peça (após taxas)</td><td class="r">${brl(k.lucro)}</td></tr></table>`}).join("")+`<p class="s"><strong>Lucro líquido do orçamento: ${brl(T.lucro)}</strong> · custo total ${brl(T.custo)} · taxas ${brl(T.taxas)}</p>`:"";
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(num)}${ORC.cliente?" - "+esc(ORC.cliente):""}</title><style>
-  @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:13px/1.45 Arial,Helvetica,sans-serif;color:#1a2040;margin:0}
+  @page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{margin:0;padding:0;background:#fff}body{font:13px/1.45 Arial,Helvetica,sans-serif;color:#1a2040}
+  .pg{width:210mm;min-height:297mm;padding:16mm 16mm 14mm;margin:0 auto}
   header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #e8590c;padding-bottom:10px;margin-bottom:16px}
   h1{margin:0;font-size:26px;color:#e8590c}h2{margin:0;font-size:18px}h3{margin:18px 0 6px;font-size:14px}
-  .m{text-align:right;color:#566090}.s{font-size:11px;color:#566090}table{width:100%;border-collapse:collapse}
-  th{background:#1a2040;color:#fff;text-align:left;padding:7px 8px;font-size:12px}td{padding:8px;border-bottom:1px solid #dde2f5;vertical-align:middle}
+  .m{text-align:right;color:#566090}.s{font-size:11px;color:#566090}table{width:100%;border-collapse:collapse;table-layout:auto}
+  th{background:#1a2040;color:#fff;text-align:left;padding:8px 10px;font-size:12px}th:first-child{border-radius:8px 0 0 0}th:last-child{border-radius:0 8px 0 0}td{padding:10px;border-bottom:1px solid #dde2f5;vertical-align:middle}
   .r{text-align:right;white-space:nowrap}.im{width:96px}.im img{max-width:90px;max-height:90px;border-radius:6px;border:1px solid #dde2f5}
-  .tot{margin:14px 0 0 auto;width:55%}.tot td{border:0;padding:4px 8px}.tot .f td{font-size:17px;font-weight:700;border-top:2px solid #1a2040;color:#e8590c}
+  .tot{margin:14px 0 0 auto;width:60%}.tot td{border:0;padding:4px 8px}.tot .f td{font-size:17px;font-weight:700;border-top:2px solid #1a2040;color:#e8590c}
   .box{margin-top:18px;padding:10px 12px;border:1px solid #dde2f5;border-radius:8px;background:#f6f8ff}
   .d{width:70%}.d td{padding:4px 8px}.d .t td{font-weight:700;border-top:1px solid #1a2040}.d .g td{font-weight:700;color:#12803f}
   footer{margin-top:26px;text-align:center;color:#566090;font-size:11px}
-  </style></head><body>
+  </style></head><body><div class="pg">
   <header><div><h1>${emp}</h1><div class="s">${esc(ORC.contato||"")}</div></div><div class="m"><h2>Orçamento ${interno?"(interno)":""}</h2><div>Nº ${esc(num)}</div><div>Data: ${fmtD(today())}</div></div></header>
   <p><strong>Cliente:</strong> ${esc(ORC.cliente||"—")}</p>
   <table><thead><tr><th></th><th>Peça</th><th class="r">Qtd</th><th class="r">Valor unitário</th><th class="r">Total</th></tr></thead><tbody>${linhas||'<tr><td colspan="5">Nenhuma peça informada.</td></tr>'}</tbody></table>
   <table class="tot"><tr><td>Subtotal</td><td class="r">${brl(T.sub)}</td></tr>${T.desc?`<tr><td>Desconto</td><td class="r">− ${brl(T.desc)}</td></tr>`:""}${T.frete?`<tr><td>Frete</td><td class="r">${brl(T.frete)}</td></tr>`:""}<tr class="f"><td>Total</td><td class="r">${brl(T.total)}</td></tr></table>
   <div class="box"><strong>Condições:</strong> orçamento válido até ${val}${pz?` · prazo de entrega de ${nf(pz,0)} dia${pz>1?"s":""} após a confirmação`:""}.${ORC.obs?`<div style="margin-top:6px;white-space:pre-wrap">${esc(ORC.obs)}</div>`:""}</div>
-  ${det}<footer>${emp}${ORC.contato?" · "+esc(ORC.contato):""}</footer></body></html>`;
+  ${det}<footer>${emp}${ORC.contato?" · "+esc(ORC.contato):""}</footer></div></body></html>`;
 }
 function imprimirHTML(html){
-  const f=document.createElement("iframe");f.setAttribute("aria-hidden","true");f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";document.body.appendChild(f);
+  const f=document.createElement("iframe");f.setAttribute("aria-hidden","true");f.style.cssText="position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0";document.body.appendChild(f);
   const d=f.contentWindow.document;d.open();d.write(html);d.close();
   const go=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){showErrPage(e)}setTimeout(()=>{if(f.parentNode)f.parentNode.removeChild(f)},120000)};
   Promise.all([...d.images].map(im=>im.complete?1:new Promise(r=>{im.onload=im.onerror=r}))).then(()=>setTimeout(go,200));
