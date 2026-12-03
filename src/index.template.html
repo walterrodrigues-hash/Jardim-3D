@@ -267,6 +267,8 @@ button.anexo{padding:0 11px 0 9px}
 .lucrotd .lucv{display:inline-block;vertical-align:middle}
 .pgbadge{display:inline-flex;align-items:center;justify-content:center;height:24px;min-width:34px;margin:0;padding:0 9px;border-radius:999px;vertical-align:middle;font:800 11px/1 var(--font,inherit);letter-spacing:.08em;color:var(--good);background:linear-gradient(150deg,color-mix(in srgb,var(--good) 28%,transparent),var(--w03));border:1px solid color-mix(in srgb,var(--good) 60%,transparent)}
 /* ---------- Orçamento ---------- */
+.orc-cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:10px}
+.orc-cards .kpi .fg{grid-template-columns:1fr 1fr}
 .orc-qtd{padding-top:8px;border-top:1px dashed var(--w18)}
 #view.dropping{outline:2px dashed var(--c-blue);outline-offset:-6px;border-radius:18px}
 .chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)}
@@ -1409,7 +1411,7 @@ function orcSalvarPadroes(){try{localStorage.setItem(ORC_LS,JSON.stringify({empr
 const ORC_LS="jardim3d_orc_emp",ORC_SEQ="jardim3d_orc_seq";
 function orcEmp(){try{return JSON.parse(localStorage.getItem(ORC_LS)||"{}")}catch(_){return {}}}
 function orcItem(){
-  return {id:uid(),foto:"",showFoto:true,desc:"",qtd:1,g:"",h:"",fid:"",rkg:"",imp:"",min:"",ext:"",perda:0,pint:false,tinta:6,mop:15,venda:"",msg:""};
+  return {id:uid(),foto:"",showFoto:true,desc:"",qtd:1,g:"",h:"",fid:"",rkg:"",imp:"",min:"",ext:"",perda:0,pint:false,tinta:6,mop:15,venda:"",pc:"",lucroR:"",msg:""};
 }
 let ORC=null;
 function orcInit(){
@@ -1444,9 +1446,12 @@ function orcCusto(it){
   const rkg=String(it.rkg).trim()!==""?n0(it.rkg):n0(ORC.rkg);
   const fil=g*rkg/1000,en=h*n0(imp.watts)/1000*n0(ORC.kwh),mq=h*n0(imp.custoHora),mao=n0(it.min)/60*c.cfg.horaTrab,ext=n0(it.ext);
   const per=(fil+en+mq)*n0(it.perda)/100,tinta=it.pint?n0(it.tinta):0,mop=it.pint?n0(it.mop):0;
-  const C=fil+en+mq+mao+ext+per+tinta+mop,f=n0(ORC.taxas),sug=precoSugerido(C,f,ORC.modo,n0(ORC.pc));
+  const C=fil+en+mq+mao+ext+per+tinta+mop,f=n0(ORC.taxas);
+  const pcUso=String(it.pc).trim()!==""?n0(it.pc):n0(ORC.pc),lr=n0(it.lucroR);
+  /* lucro em R$ informado: venda = (custo + lucro) / (1 - taxas) ; senao usa o % de lucro */
+  const sug=lr>0&&f<100?(C+lr)/(1-f/100):precoSugerido(C,f,ORC.modo,pcUso);
   const sugR=isFinite(sug)?Math.ceil(sug-1e-9):NaN,venda=n0(it.venda)>0?n0(it.venda):sugR;
-  return {h,g,fil,en,mq,mao,ext,per,tinta,mop,C,f,sug,sugR,venda,lucro:lucroLiquido(venda,C,f)};
+  return {h,g,fil,en,mq,mao,ext,per,tinta,mop,C,f,sug,sugR,venda,pcUso,rkg,lucro:lucroLiquido(venda,C,f)};
 }
 function orcTotais(){
   const L=ORC.itens.map(it=>{const k=orcCusto(it),q=Math.max(0,n0(it.qtd));return {it,k,q,sub:k.venda*q,custo:k.C*q}});
@@ -1479,6 +1484,13 @@ function vOrcamento(){
       ${It(i,"ext","Embalagem e extras (R$)","number")}
       ${It(i,"perda","Perdas (%)","number")}
       ${It(i,"venda","Preço de venda unitário (R$)","number",'placeholder="vazio = usar o sugerido"')}
+    </div>
+    <div class="orc-cards">
+      <div class="kpi hl" id="orcfil${i}"></div>
+      <div class="kpi" id="orclu${i}"><div class="l">Lucro desejado</div>
+        <div class="fg" style="margin-top:6px"><label>Lucro (%)<input data-i="${i}" data-f="pc" inputmode="decimal" data-num value="${esc(it.pc)}" placeholder="padrão: ${esc(ORC.pc)}"></label>
+        <label>ou Lucro por peça (R$)<input data-i="${i}" data-f="lucroR" inputmode="decimal" data-num value="${esc(it.lucroR)}" placeholder="ex.: 40"></label></div>
+        <div class="s" id="orclus${i}" style="margin-top:6px"></div></div>
     </div>
     <label class="chk" style="margin-top:8px"><input type="checkbox" data-i="${i}" data-f="pint" ${it.pint?"checked":""}> Com pintura</label>
     ${it.pint?`<div class="fg" style="margin-top:6px">${It(i,"tinta","Tinta por peça (R$)","number")}${It(i,"mop","Mão de obra da pintura (R$)","number")}</div>`:""}
@@ -1513,6 +1525,8 @@ function orcRefresh(){
   if(!ORC||!$("#orctot"))return;const T=orcTotais();
   T.L.forEach((x,i)=>{const el=$("#orcout"+i);if(!el)return;const k=x.k;
     const sem=!n0(x.it.g);
+    const cf=$("#orcfil"+i);if(cf)cf.innerHTML=`<div class="l">Valor do filamento</div><div class="v">${brl(k.fil)}</div><div class="s">${nf(k.g,0)} g × ${brl(k.rkg)}/kg${k.C>0?" · "+nf(k.fil/k.C*100,0)+"% do custo":""}</div>`;
+    const cl=$("#orclus"+i);if(cl){const manual=n0(x.it.venda)>0,lr=n0(x.it.lucroR)>0;cl.innerHTML=`Lucro líquido por peça: <strong class="${k.lucro>=0?"good":"bad"}">${brl(k.lucro)}</strong> · Preço: <strong>${brl(k.venda)}</strong>${manual?'<br><span class="warn">O preço de venda digitado manda sobre o lucro.</span>':(lr?"<br>Calculado pelo lucro em R$.":"<br>Calculado com "+nf(k.pcUso,0)+"% ("+(ORC.modo==="margem"?"margem sobre a venda":"acréscimo sobre o custo")+").")}`}
     el.innerHTML=`<div class="row" style="gap:16px"><span>Custo unitário: <strong>${brl(k.C)}</strong></span><span class="mut">·</span><span>Sugerido: <strong>${brl(k.sug)}</strong> (arredondado ${brl(k.sugR)})</span><span class="mut">·</span><span>Preço de venda: <strong>${brl(k.venda)}</strong></span><span class="mut">·</span><span>Lucro por peça: <strong class="${k.lucro>=0?"good":"bad"}">${brl(k.lucro)}</strong></span></div>
     <div class="row orc-qtd" style="gap:16px;margin-top:8px"><span>Total desta peça (<strong>${nf(x.q,0)}</strong> un.): <strong style="font-size:16px">${brl(x.sub)}</strong></span><span class="mut">·</span><span>Custo total <strong>${brl(x.custo)}</strong></span><span class="mut">·</span><span>Lucro total <strong class="${k.lucro>=0?"good":"bad"}">${brl(k.lucro*x.q)}</strong></span></div>
     <div class="mut sm" style="margin-top:6px">Filamento ${brl(k.fil)} · energia ${brl(k.en)} · máquina ${brl(k.mq)} · mão de obra ${brl(k.mao)} · extras ${brl(k.ext)} · perdas ${brl(k.per)}${x.it.pint?` · tinta ${brl(k.tinta)} · pintura ${brl(k.mop)}`:""}</div>${sem?'<div class="warnbox" style="margin-top:8px">Informe os gramas do filamento para o custo ficar completo.</div>':""}`});
